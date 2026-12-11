@@ -80,6 +80,10 @@ else:
 release_workflow = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
 require("scripts/prepare_android_gradle.sh" in release_workflow,
         "Release workflow does not bootstrap the Gradle wrapper")
+# Flutter 3.47.7 pins NDK 28.2.13676358, while the ubuntu-latest image only ships
+# 27.3/29/30. Gradle fails before packaging unless the release workflow installs it.
+require("ndk=28.2.13676358" in release_workflow and '"ndk;$ndk"' in release_workflow,
+        "Release workflow does not install Flutter's pinned Android NDK")
 require(":app:testDebugUnitTest" in release_workflow,
         "Release workflow does not execute Android native unit tests")
 require("KEYSTORE_BASE64" in release_workflow and "KEY_PASSWORD" in release_workflow,
@@ -96,3 +100,4 @@ print(" - VPN services are private and protected by BIND_VPN_SERVICE")
 print(" - FileProvider is non-exported and URI-grant-only")
 print(" - Cleartext networking is limited to 127.0.0.1")
 print(" - Gradle distribution and release native-test/signing gates are declared")
+print(" - The release workflow installs the NDK version Flutter's Android build pins")

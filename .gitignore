@@ -8,6 +8,7 @@
 !/.gitignore
 !/README.md
 !/RELEASE_NOTES.md
+!/RELEASE-PIPELINE-REPAIR.md
 !/LICENSE
 !/pubspec.yaml
 !/pubspec.lock
