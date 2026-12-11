@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=MiliConfig
+GenericName=VPN & Cloudflare client
+Comment=Multi-protocol VPN & Cloudflare control client
+Exec=miliconfig
+Icon=miliconfig
+Terminal=false
+Categories=Network;
+Keywords=vpn;proxy;cloudflare;xray;warp;
+StartupWMClass=com.miliconfig.vpn

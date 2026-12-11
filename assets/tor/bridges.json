@@ -1,0 +1,4 @@
+{
+  "bridges": [],
+  "source": "empty-placeholder; fetch real bridges with scripts/fetch_tor_bridges.sh"
+}

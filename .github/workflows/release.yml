@@ -1,0 +1,487 @@
+# Builds and publishes split and universal APKs when a matching version tag is pushed,
+# when a matching release/vX.Y.Z branch is pushed, or when triggered manually from the
+# GitHub Actions tab.
+#
+# Required for consistent updates without reinstalling:
+# Add KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, and KEY_PASSWORD
+# under GitHub Settings → Secrets and variables → Actions. The job fails if any is missing,
+# so a release can never silently use a different (debug) signing key.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+    # Pushing a release/vX.Y.Z branch publishes the same release for flows that can
+    # push branches but not tags; this workflow creates the tag on that commit.
+    branches: ['release/v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check version against pubspec.yaml
+        run: |
+          version=$(sed -n 's/^version: *\([^+]*\).*/\1/p' pubspec.yaml)
+          if [ "${GITHUB_REF_TYPE:-}" = "tag" ]; then
+            tag="${GITHUB_REF_NAME#v}"
+            if [ "$tag" != "$version" ]; then
+              echo "::error::Tag v$tag doesn't match pubspec.yaml's version $version"
+              exit 1
+            fi
+          elif [ "${GITHUB_REF_TYPE:-}" = "branch" ]; then
+            branch_version="${GITHUB_REF_NAME#release/v}"
+            if [ "$branch_version" != "$version" ]; then
+              echo "::error::Branch $GITHUB_REF_NAME doesn't match pubspec.yaml's version $version"
+              exit 1
+            fi
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          # Desktop builds have no Android channel to read the version from, so lib/version.dart
+          # carries it; keep the two in step.
+          if ! grep -q "const String kAppVersion = '$version';" lib/version.dart; then
+            echo "::error::lib/version.dart's kAppVersion doesn't match pubspec.yaml's version $version"
+            exit 1
+          fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+
+      - name: Validate bundled scanner CIDRs
+        working-directory: scanner
+        run: go run ./cmd/normalize_scanner_cidrs --check ../assets/scanner
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.47.7
+          channel: stable
+          cache: true
+
+      - name: Psiphon exit (built from source with the NDK)
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_NDK_LATEST_HOME }}
+        run: bash scripts/build_psiphon.sh
+
+      - name: Tor and lyrebird (Tor Project's expert bundles, hash-checked)
+        run: bash scripts/fetch_tor.sh
+
+      - name: Xray core (built from xray/ with gomobile and the NDK)
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_NDK_LATEST_HOME }}
+        run: bash scripts/build_xray.sh
+
+      - name: Free Go build cache before APK packaging
+        run: |
+          go clean -cache -modcache
+          df -h /
+
+      - name: Routing data (Chocolate4U/Iran-v2ray-rules, latest)
+        run: bash scripts/fetch_geo.sh
+
+      - name: Minify worker
+        working-directory: worker
+        run: |
+          npm install --no-package-lock --no-audit --no-fund
+          npm run minify
+
+      - name: Tor bridges for the setup wizard (fresh each build)
+        run: bash scripts/fetch_tor_bridges.sh
+
+      - run: flutter pub get --enforce-lockfile
+
+      # The source archive keeps the Gradle wrapper distribution pinned but omits
+      # generated wrapper binaries. Bootstrap the official wrapper on the runner.
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+
+      - name: Prepare Gradle wrapper
+        run: bash scripts/prepare_android_gradle.sh
+
+      - name: Android VPN lifecycle source audit
+        run: |
+          python3 scripts/check_android_release_contract.py
+          python3 scripts/audit_vpn_lifecycle.py
+          python3 scripts/audit_native_resources.py
+
+      # A shared runner is slower than a laptop, so give each test room instead of the 30s
+      # default; a timeout here used to fail the release with no test named in the log.
+      - name: Tests
+        run: |
+          set -o pipefail
+          # One file at a time: several suites bind local ports, and a shared 2-core runner is
+          # not the place to discover a collision.
+          flutter test --no-pub --concurrency=1 --timeout 120s 2>&1 | tee test-output.log
+
+      - name: Android native unit tests
+        run: |
+          cd android
+          ./gradlew --no-daemon :app:testDebugUnitTest
+
+      - name: Report failing tests
+        if: failure()
+        run: |
+          if [ -f test-output.log ]; then
+            # "Failing tests:" is followed by one "<file>: <test name>" line per failure.
+            awk '/Failing tests:/{flag=1;next} flag&&NF' test-output.log | head -10 |
+              while IFS= read -r line; do echo "::error title=flutter test::${line//%/}"; done
+            echo "::error title=flutter test tail::$(tail -12 test-output.log | tr '\n' ' ' | cut -c1-800)"
+          fi
+
+      - name: Build & Sign release APKs
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "${KEYSTORE_BASE64:-}" ] || [ -z "${KEYSTORE_PASSWORD:-}" ] || [ -z "${KEY_ALIAS:-}" ] || [ -z "${KEY_PASSWORD:-}" ]; then
+            echo "::error::Release signing secrets are missing. Add KEYSTORE_BASE64 (a PKCS12 keystore), KEYSTORE_PASSWORD, KEY_ALIAS and KEY_PASSWORD under Settings → Secrets and variables → Actions. Signing each release with a different key makes Android refuse the update."
+            exit 1
+          fi
+          mkdir -p android/keystore
+          cleanup() {
+            rm -f android/key.properties android/keystore/release.p12
+          }
+          trap cleanup EXIT
+
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > android/keystore/release.p12
+          keytool -list -keystore android/keystore/release.p12 \
+            -storetype PKCS12 -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
+
+          {
+            printf 'storeFile=../keystore/release.p12\n'
+            printf 'storeType=PKCS12\n'
+            printf 'storePassword=%s\n' "$KEYSTORE_PASSWORD"
+            printf 'keyAlias=%s\n' "$KEY_ALIAS"
+            printf 'keyPassword=%s\n' "$KEY_PASSWORD"
+          } > android/key.properties
+
+          mkdir -p dist
+          # Publish the signing certificate fingerprint next to the APKs. Every release must
+          # show the same SHA-256; compare it before publishing to be sure the update will
+          # install over the previous version without uninstalling it.
+          cert_sha256=$(keytool -list -v -keystore android/keystore/release.p12 \
+            -storetype PKCS12 -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" \
+            | sed -n 's/^[[:space:]]*SHA256: //p' | head -n 1)
+          if [ -z "$cert_sha256" ]; then
+            echo "::error::Could not read the release certificate fingerprint from the keystore."
+            exit 1
+          fi
+          printf 'SHA-256: %s\n' "$cert_sha256" > dist/SIGNING_CERT.txt
+
+          flutter build apk --release --split-per-abi --no-pub
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            apk="build/app/outputs/flutter-apk/app-$abi-release.apk"
+            if [ ! -s "$apk" ]; then
+              echo "::error::Expected APK was not created: $apk"
+              exit 1
+            fi
+            cp "$apk" "dist/miliconfig-$VERSION-$abi.apk"
+          done
+
+          flutter build apk --release --no-pub
+          apk="build/app/outputs/flutter-apk/app-release.apk"
+          if [ ! -s "$apk" ]; then
+            echo "::error::Expected universal APK was not created: $apk"
+            exit 1
+          fi
+          cp "$apk" "dist/miliconfig-$VERSION-universal.apk"
+
+      - name: Generate APK SHA-256 checksums
+        run: sha256sum dist/miliconfig-*.apk > dist/SHA256SUMS
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.VERSION }}
+          name: MiliConfig ${{ env.VERSION }}
+          body_path: RELEASE_NOTES.md
+          draft: false
+          prerelease: false
+          make_latest: true
+          fail_on_unmatched_files: true
+          # A re-run of a release that exists must replace its assets, not fail on them.
+          overwrite_files: true
+          files: |
+            dist/*.apk
+            dist/SHA256SUMS
+            dist/SIGNING_CERT.txt
+
+      # A successful upload step is not proof the release is public: check it the way a user
+      # would. The warning is readable on the run page, so a silent miss names itself.
+      - name: Verify the release is published
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$VERSION"
+          code=$(curl -s -o /tmp/release.json -w '%{http_code}' \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/tags/$tag")
+          echo "::warning title=release $tag::HTTP $code $(head -c 250 /tmp/release.json | tr '\n' ' ')"
+          python3 - "$code" <<'PY'
+          import json, sys
+          code = sys.argv[1]
+          try:
+              data = json.load(open('/tmp/release.json'))
+          except Exception:
+              data = {}
+          if code != '200' or 'assets' not in data:
+              print('::error title=release missing::the release was not created')
+              raise SystemExit(1)
+          print('::notice::assets: ' + ', '.join(a['name'] for a in data['assets']))
+          if data.get('draft'):
+              print('::error title=release draft::the release is still a draft')
+              raise SystemExit(1)
+          PY
+
+  # Linux and Windows builds run after the Android job created the release, then add their
+  # archives to it. Each job prepares the assets pubspec.yaml lists that only exist at build
+  # time (Tor bridges from scripts/, the minified worker) and nothing Android-specific.
+  linux:
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version
+        run: |
+          echo "VERSION=$(sed -n 's/^version: *\([^+]*\).*/\1/p' pubspec.yaml)" >> "$GITHUB_ENV"
+
+      - name: Linux desktop build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libgtk-3-dev libx11-dev libxi-dev \
+            libsecret-1-dev libjsoncpp-dev
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.47.7
+          channel: stable
+          cache: true
+
+      - name: Assets the desktop build needs
+        run: |
+          bash scripts/fetch_tor_bridges.sh
+          cd worker
+          npm install --no-package-lock --no-audit --no-fund
+          npm run minify
+
+      - run: flutter pub get --enforce-lockfile
+
+      # The suite already runs (and gates this release) in the Android job above, on the same
+      # runner image, so this job only builds and packages.
+      - run: flutter build linux --release --no-pub
+
+      - name: Package the Linux build
+        run: |
+          set -euo pipefail
+          name="miliconfig-$VERSION-linux-x64"
+          mkdir -p "dist/$name"
+          cp -r build/linux/x64/release/bundle/. "dist/$name/"
+          cp linux/miliconfig.desktop linux/miliconfig.png "dist/$name/"
+          # The tunnel: the same Xray-core the Android app uses, run as a child process.
+          XRAY_VERSION=v26.11.9
+          curl -fsSL --retry 3 -o /tmp/xray.zip \
+            "https://github.com/XTLS/Xray-core/releases/download/$XRAY_VERSION/Xray-linux-64.zip"
+          unzip -q -o /tmp/xray.zip -d "dist/$name"
+          chmod +x "dist/$name/xray"
+          if [ ! -x "dist/$name/xray" ]; then
+            echo "::error::The bundled Xray core is missing"
+            exit 1
+          fi
+          cat > "dist/$name/README.txt" <<'EOF'
+          MiliConfig for Linux (x64)
+
+          Run ./miliconfig, or copy miliconfig.desktop and miliconfig.png into
+          ~/.local/share/applications and ~/.local/share/icons and start it from
+          your app menu.
+
+          The tunnel runs here: Connect starts the bundled Xray core (xray and
+          its geo files ship next to the binary) with the settings you picked.
+
+          For the whole system, start it with root, e.g. sudo ./miliconfig: the
+          core then creates a TUN interface, moves the default routes into it and
+          points the system resolver at it, so every program is tunneled. Without
+          root it falls back to the system proxy at 127.0.0.1:10808 (some
+          terminals and Flatpak apps ignore that; point them at the address by
+          hand).
+          EOF
+          tar -czf "dist/$name.tar.gz" -C dist "$name"
+          (cd dist && sha256sum "$name.tar.gz" > SHA256SUMS-linux)
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.VERSION }}
+          draft: false
+          make_latest: true
+          overwrite_files: true
+          files: |
+            dist/*linux-x64.tar.gz
+            dist/SHA256SUMS-linux
+
+  windows:
+    needs: release
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version
+        shell: bash
+        run: |
+          echo "VERSION=$(sed -n 's/^version: *\([^+]*\).*/\1/p' pubspec.yaml)" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+
+      # Downloading the SDK is the one step that fails for reasons outside the repo, so it
+      # gets a second try instead of losing the Windows installer for the whole release.
+      - id: flutter-first-try
+        uses: subosito/flutter-action@v2
+        continue-on-error: true
+        with:
+          flutter-version: 3.47.7
+          channel: stable
+          cache: true
+
+      - if: steps.flutter-first-try.outcome == 'failure'
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.47.7
+          channel: stable
+          cache: true
+
+      - name: Assets the desktop build needs
+        shell: bash
+        run: |
+          bash scripts/fetch_tor_bridges.sh
+          cd worker
+          npm install --no-package-lock --no-audit --no-fund
+          npm run minify
+
+      - run: flutter pub get --enforce-lockfile
+
+      - run: flutter build windows --release --no-pub
+
+      # The installer ships the app bundle and its tunnel: the same Xray-core the Android
+      # app uses, run as a child process. Its Windows archive carries xray.exe together
+      # with wintun.dll (the TUN adapter) and the geo files, which is exactly what the
+      # whole-system tunnel creates the interface from.
+      - name: Bundle the tunnel cores (Xray, Tor, Mihomo)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path "dist\bundle" | Out-Null
+          Copy-Item "build\windows\x64\runner\Release\*" "dist\bundle\" -Recurse
+          $xrayVersion = 'v26.11.9'
+          Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/XTLS/Xray-core/releases/download/$xrayVersion/Xray-windows-64.zip" -OutFile "xray.zip"
+          Expand-Archive -Path "xray.zip" -DestinationPath "dist\bundle" -Force
+
+          # Tor Project's official Windows expert bundle (tor.exe + lyrebird + geoip).
+          # The published signed sums file decides the hash, so a tampered download fails.
+          $torVersion = '16.0.4'
+          $torFile = "tor-expert-bundle-windows-x86_64-$torVersion.tar.gz"
+          $torBase = "https://dist.torproject.org/torbrowser/$torVersion"
+          Invoke-WebRequest -UseBasicParsing -Uri "$torBase/$torFile" -OutFile $torFile
+          Invoke-WebRequest -UseBasicParsing -Uri "$torBase/sha256sums-signed-build.txt" -OutFile 'tor-sums.txt'
+          $expected = (Select-String -Path 'tor-sums.txt' -Pattern ([regex]::Escape($torFile)) | Select-Object -First 1).Line.Split(' ')[0]
+          $actual = (Get-FileHash $torFile -Algorithm SHA256).Hash.ToLower()
+          if (-not $expected -or $expected.ToLower() -ne $actual) {
+            Write-Error "Tor bundle hash mismatch: $actual"
+            exit 1
+          }
+          New-Item -ItemType Directory -Force -Path "dist\bundle\engines\tor\data" | Out-Null
+          New-Item -ItemType Directory -Force -Path "tor-bundle" | Out-Null
+          tar -xzf $torFile -C "$PWD\tor-bundle"
+          Copy-Item "tor-bundle\tor\tor.exe" "dist\bundle\engines\tor\"
+          Copy-Item "tor-bundle\tor\pluggable_transports\lyrebird.exe" "dist\bundle\engines\tor\"
+          Copy-Item "tor-bundle\data\geoip" "dist\bundle\engines\tor\data\geoip"
+          Copy-Item "tor-bundle\data\geoip6" "dist\bundle\engines\tor\data\geoip6"
+
+          # Mihomo (Clash.Meta), the core NekoBox and Throne run: its own TUN adapter.
+          $mihomoVersion = 'v1.19.34'
+          Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/MetaCubeX/mihomo/releases/download/$mihomoVersion/mihomo-windows-amd64-$mihomoVersion.zip" -OutFile 'mihomo.zip'
+          New-Item -ItemType Directory -Force -Path "dist\bundle\engines\mihomo" | Out-Null
+          Expand-Archive -Path 'mihomo.zip' -DestinationPath "dist\bundle\engines\mihomo" -Force
+          if (-not (Test-Path "dist\bundle\engines\mihomo\mihomo.exe")) {
+            $found = Get-ChildItem "dist\bundle\engines\mihomo" -Filter '*.exe' | Select-Object -First 1
+            if (-not $found) { Write-Error 'mihomo.exe is missing from the archive'; exit 1 }
+            Rename-Item $found.FullName 'mihomo.exe'
+          }
+
+          foreach ($file in 'MiliConfig.exe', 'xray.exe', 'wintun.dll', 'geoip.dat', 'geosite.dat') {
+            if (-not (Test-Path "dist\bundle\$file")) {
+              Write-Error "The bundle is missing $file"
+              exit 1
+            }
+          }
+          foreach ($file in 'engines\tor\tor.exe', 'engines\tor\lyrebird.exe', 'engines\mihomo\mihomo.exe') {
+            if (-not (Test-Path "dist\bundle\$file")) {
+              Write-Error "The bundle is missing $file"
+              exit 1
+            }
+          }
+
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup --no-progress -y
+            $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
+          }
+          if (-not $iscc) {
+            Write-Error 'Inno Setup (ISCC.exe) was not found'
+            exit 1
+          }
+          & $iscc "/DAppVersion=$env:VERSION" "windows\installer.iss"
+          if ($LASTEXITCODE -ne 0) {
+            Write-Error "Inno Setup failed ($LASTEXITCODE)"
+            exit 1
+          }
+          $exe = "dist\miliconfig-$env:VERSION-windows-x64-setup.exe"
+          if (-not (Test-Path $exe)) {
+            Write-Error 'The installer was not created'
+            exit 1
+          }
+          $mb = [math]::Round((Get-Item $exe).Length / 1MB, 1)
+          Write-Host "Installer: $exe ($mb MB)"
+          # A stub without the app or the core is a packaging mistake, not a release.
+          if ((Get-Item $exe).Length -lt 20MB) {
+            Write-Error "The installer is only $mb MB: the app or its core is missing"
+            exit 1
+          }
+          $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
+          "$hash  $(Split-Path -Leaf $exe)" | Set-Content -Path "dist\SHA256SUMS-windows.txt"
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.VERSION }}
+          draft: false
+          make_latest: true
+          overwrite_files: true
+          files: |
+            dist/*windows-x64-setup.exe
+            dist/SHA256SUMS-windows.txt

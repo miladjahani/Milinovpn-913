@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  analyze-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Build Worker asset and run protocol tests
+        working-directory: worker
+        run: |
+          npm install --no-audit --no-fund
+          npm run minify
+          node --check worker.js
+          node ../scripts/test_worker_protocol.mjs
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+
+      - name: Test Go modules
+        run: |
+          for module in scanner networking xray psiphon; do
+            (cd "$module" && go test ./...)
+          done
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.47.7
+          channel: stable
+          cache: true
+
+      - run: flutter pub get --enforce-lockfile
+
+      - name: Verify optional Tor asset
+        run: test -f assets/tor/bridges.json
+
+      - name: Routing data for tests
+        run: bash scripts/fetch_geo.sh
+
+      - name: Android release-contract checks
+        run: |
+          bash -n scripts/prepare_android_gradle.sh
+          python3 scripts/check_android_release_contract.py
+          python3 scripts/audit_vpn_lifecycle.py
+          python3 scripts/audit_native_resources.py
+
+      - name: Analyze
+        run: flutter analyze
+
+      - run: flutter test --no-pub
