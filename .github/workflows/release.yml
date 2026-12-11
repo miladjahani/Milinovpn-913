@@ -28,18 +28,36 @@ jobs:
       - name: Check version against pubspec.yaml
         run: |
           version=$(sed -n 's/^version: *\([^+]*\).*/\1/p' pubspec.yaml)
-          if [ "${GITHUB_REF_TYPE:-}" = "tag" ]; then
-            tag="${GITHUB_REF_NAME#v}"
+          ref_type="${GITHUB_REF_TYPE:-}"
+          ref_name="${GITHUB_REF_NAME:-}"
+          if [ "$ref_type" = "tag" ]; then
+            tag="${ref_name#v}"
             if [ "$tag" != "$version" ]; then
               echo "::error::Tag v$tag doesn't match pubspec.yaml's version $version"
               exit 1
             fi
-          elif [ "${GITHUB_REF_TYPE:-}" = "branch" ]; then
-            branch_version="${GITHUB_REF_NAME#release/v}"
-            if [ "$branch_version" != "$version" ]; then
-              echo "::error::Branch $GITHUB_REF_NAME doesn't match pubspec.yaml's version $version"
-              exit 1
-            fi
+          elif [ "$ref_type" = "branch" ]; then
+            case "$ref_name" in
+              release/v*)
+                branch_version="${ref_name#release/v}"
+                if [ "$branch_version" != "$version" ]; then
+                  echo "::error::Branch $ref_name doesn't match pubspec.yaml's version $version"
+                  exit 1
+                fi
+                ;;
+              main)
+                # Manual releases run from main; the tag is created from this commit by
+                # the release action below. Pushes to main are handled by CI, not here.
+                if [ "${GITHUB_EVENT_NAME:-}" != "workflow_dispatch" ]; then
+                  echo "::error::Push releases must use a v$version tag or a release/v$version branch"
+                  exit 1
+                fi
+                ;;
+              *)
+                echo "::error::Release runs must use main, a release/vX.Y.Z branch, or a vX.Y.Z tag (got $ref_name)"
+                exit 1
+                ;;
+            esac
           fi
           echo "VERSION=$version" >> "$GITHUB_ENV"
           # Desktop builds have no Android channel to read the version from, so lib/version.dart
@@ -72,6 +90,27 @@ jobs:
           flutter-version: 3.47.7
           channel: stable
           cache: true
+
+      # Flutter 3.47.7 pins NDK 28.2.13676358 for the app, but ubuntu-latest ships
+      # 27.3/29/30. Without this exact NDK, Gradle configuration fails with
+      # "NDK is not installed" before any APK or desktop package is built.
+      - name: Android NDK pinned by Flutter
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          sdkmanager="$sdk/cmdline-tools/latest/bin/sdkmanager"
+          if [ -z "$sdk" ] || [ ! -x "$sdkmanager" ]; then
+            echo "::error::Android SDK command-line tools were not found"
+            exit 1
+          fi
+          ndk=28.2.13676358
+          if [ ! -d "$sdk/ndk/$ndk" ]; then
+            if ! "$sdkmanager" --sdk_root="$sdk" --install "ndk;$ndk" < <(yes); then
+              echo "::error::Could not install Android NDK $ndk"
+              exit 1
+            fi
+          fi
+          test -d "$sdk/ndk/$ndk"
 
       - name: Psiphon exit (built from source with the NDK)
         env:
@@ -208,9 +247,21 @@ jobs:
       - name: Generate APK SHA-256 checksums
         run: sha256sum dist/miliconfig-*.apk > dist/SHA256SUMS
 
+      - name: Upload APK files to the workflow run
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-apk-${{ env.VERSION }}
+          if-no-files-found: error
+          overwrite: true
+          path: |
+            dist/*.apk
+            dist/SHA256SUMS
+            dist/SIGNING_CERT.txt
+
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ env.VERSION }}
+          target_commitish: ${{ github.sha }}
           name: MiliConfig ${{ env.VERSION }}
           body_path: RELEASE_NOTES.md
           draft: false
@@ -331,9 +382,21 @@ jobs:
           tar -czf "dist/$name.tar.gz" -C dist "$name"
           (cd dist && sha256sum "$name.tar.gz" > SHA256SUMS-linux)
 
+      - name: Upload Linux files to the workflow run
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-${{ env.VERSION }}
+          if-no-files-found: error
+          overwrite: true
+          path: |
+            dist/*linux-x64.tar.gz
+            dist/SHA256SUMS-linux
+
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ env.VERSION }}
+          target_commitish: ${{ github.sha }}
+          name: MiliConfig ${{ env.VERSION }}
           draft: false
           make_latest: true
           overwrite_files: true
@@ -476,9 +539,21 @@ jobs:
           $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
           "$hash  $(Split-Path -Leaf $exe)" | Set-Content -Path "dist\SHA256SUMS-windows.txt"
 
+      - name: Upload Windows files to the workflow run
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-${{ env.VERSION }}
+          if-no-files-found: error
+          overwrite: true
+          path: |
+            dist/*windows-x64-setup.exe
+            dist/SHA256SUMS-windows.txt
+
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ env.VERSION }}
+          target_commitish: ${{ github.sha }}
+          name: MiliConfig ${{ env.VERSION }}
           draft: false
           make_latest: true
           overwrite_files: true

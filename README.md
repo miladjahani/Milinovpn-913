@@ -103,12 +103,13 @@ Paste the contents of `release.p12.b64` into `KEYSTORE_BASE64`. Never commit `re
 1. Bump `version` in `pubspec.yaml` (`2.4.9+24`: the number after `+` is the Android `versionCode` and must always increase).
 2. Update `RELEASE_NOTES.md`.
 3. Commit and push `main`.
-4. Tag the matching version and push the tag:
+4. Tag the matching version and push the tag, or run the Release workflow manually from `main` (both use the version in `pubspec.yaml`):
    ```bash
    git tag v2.4.9 && git push origin v2.4.9
    ```
-5. GitHub Actions (`.github/workflows/release.yml`) builds `xray.aar`, `libpsiphon.so`, fetches Tor and Iran geo rules, minifies `worker/worker.js`, runs `flutter test`, and signs split + universal APKs.
+5. GitHub Actions (`.github/workflows/release.yml`) installs Flutter's pinned Android NDK, builds `xray.aar`, `libpsiphon.so`, fetches Tor and Iran geo rules, minifies `worker/worker.js`, runs `flutter test`, and signs split + universal APKs.
 6. The workflow uploads `SIGNING_CERT.txt` next to the APKs. Record its `SHA-256` fingerprint and compare it on every later release; it must never change.
+7. The APKs, the Linux archive and the Windows installer are also attached to the workflow run as downloadable artifacts before the release is published.
 
 ### Installing updates
 
