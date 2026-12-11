@@ -39,7 +39,7 @@ void main() {
     final file = await UpdateInstaller(
       client,
       cacheDir: () async => cache.path,
-    ).download(update, onProgress: (fraction, _, __) => last = fraction);
+    ).download(update, onProgress: (fraction, _, _) => last = fraction);
 
     expect(await file.length(), bytes.length);
     expect(last, 1.0);

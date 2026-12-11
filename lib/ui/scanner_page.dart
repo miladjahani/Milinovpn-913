@@ -1317,7 +1317,7 @@ class _CountryScanSheetState extends State<_CountryScanSheet> {
             Expanded(
               child: ListView.separated(
                 itemCount: filtered.length + (query.isEmpty ? 1 : 0),
-                separatorBuilder: (_, __) => const SizedBox(height: 6),
+                separatorBuilder: (_, _) => const SizedBox(height: 6),
                 itemBuilder: (context, index) {
                   if (query.isEmpty && index == 0) {
                     return _CountryRow(
@@ -1478,7 +1478,6 @@ class _LiveResultsSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return Column(
       children: [
         _ScannerSheetHeader(

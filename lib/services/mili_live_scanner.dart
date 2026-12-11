@@ -127,7 +127,7 @@ class MiliLiveScanner {
       if (received < 50000 || seconds < 0.25) return null;
       return received * 8 / seconds / 1000000;
     } catch (error) {
-      debugPrint('Mili scanner probe failed for ${entry.ip}: $error');
+      debugPrint('Mili scanner probe failed for ${result.ip}: $error');
       return null;
     } finally {
       client.close(force: true);

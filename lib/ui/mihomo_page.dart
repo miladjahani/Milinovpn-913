@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 import '../models/mihomo_profile.dart';
-import '../models/settings.dart';
 import '../services/mihomo_channel.dart';
 import '../services/mihomo_controller.dart';
 import '../services/vpn_channel.dart';

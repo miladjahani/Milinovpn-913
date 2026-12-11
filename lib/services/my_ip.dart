@@ -307,7 +307,7 @@ IpInfo? parseIpApiCo(Map<String, dynamic>? json) {
   );
 }
 
-/// ipwho.is/<ip>.
+/// `ipwho.is/<ip>`.
 IpInfo? parseIpWhoIs(Map<String, dynamic>? json) {
   if (json == null || json['success'] == false) return null;
   final ip = '${json['ip'] ?? ''}'.trim();
@@ -326,7 +326,7 @@ IpInfo? parseIpWhoIs(Map<String, dynamic>? json) {
   );
 }
 
-/// ip-api.com/json/<ip>.
+/// `ip-api.com/json/<ip>`.
 IpInfo? parseIpApiCom(Map<String, dynamic>? json) {
   if (json == null || json['status'] == 'fail') return null;
   final ip = '${json['query'] ?? ''}'.trim();

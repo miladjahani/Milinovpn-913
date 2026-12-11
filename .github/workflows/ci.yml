@@ -44,8 +44,10 @@ jobs:
 
       - run: flutter pub get --enforce-lockfile
 
-      - name: Verify optional Tor asset
-        run: test -f assets/tor/bridges.json
+      - name: Tor bridges for the setup wizard
+        run: |
+          bash scripts/fetch_tor_bridges.sh
+          test -f assets/tor/bridges.json
 
       - name: Routing data for tests
         run: bash scripts/fetch_geo.sh

@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -1923,9 +1922,8 @@ class _QuickSettingsSheetState extends State<_QuickSettingsSheet> {
                       physics: const NeverScrollableScrollPhysics(),
                       buildDefaultDragHandles: false,
                       itemCount: selected.length,
-                      onReorder: (oldIndex, newIndex) {
+                      onReorderItem: (oldIndex, newIndex) {
                         final next = List<String>.of(selected);
-                        if (newIndex > oldIndex) newIndex--;
                         final moved = next.removeAt(oldIndex);
                         next.insert(newIndex, moved);
                         HapticFeedback.selectionClick();

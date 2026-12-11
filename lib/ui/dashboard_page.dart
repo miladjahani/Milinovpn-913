@@ -59,8 +59,6 @@ class ExpressiveDashboardTab extends StatefulWidget {
 }
 
 class _ExpressiveDashboardTabState extends State<ExpressiveDashboardTab> {
-  static const _dailyLimit = 100000;
-
   Timer? _ticker;
   final List<double> _speedHistory = List<double>.filled(24, 0, growable: true);
   int _chartRevision = 0;
@@ -354,8 +352,6 @@ class _ExpressiveDashboardTabState extends State<ExpressiveDashboardTab> {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     final connected = state.isConnected;
     final busy = state.isBusy;
     final failed =
@@ -426,7 +422,6 @@ class _ExpressiveDashboardTabState extends State<ExpressiveDashboardTab> {
         LayoutBuilder(
           builder: (context, constraints) {
             final width = constraints.maxWidth;
-            final full = width;
             final half = (width - kBentoGap) / 2;
             final children = <Widget>[];
             for (final id in cards) {
@@ -1235,8 +1230,6 @@ class _HiddenCardSlot extends StatelessWidget {
 class _DashboardCardFrame extends StatelessWidget {
   final String title;
   final IconData icon;
-  final Color? accent;
-  final bool highlight;
   final VoidCallback? onTap;
   final Widget child;
   final Widget? action;
@@ -1245,8 +1238,6 @@ class _DashboardCardFrame extends StatelessWidget {
     required this.title,
     required this.icon,
     required this.child,
-    this.accent,
-    this.highlight = false,
     this.onTap,
     this.action,
   });
@@ -1256,8 +1247,6 @@ class _DashboardCardFrame extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return BentoSurface(
       onTap: onTap,
-      highlight: highlight,
-      accent: accent,
       padding: const EdgeInsets.fromLTRB(15, 13, 15, 15),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1265,13 +1254,7 @@ class _DashboardCardFrame extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(
-                icon,
-                size: 16,
-                color: highlight
-                    ? (accent ?? scheme.primary)
-                    : scheme.onSurfaceVariant,
-              ),
+              Icon(icon, size: 16, color: scheme.onSurfaceVariant),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
@@ -1285,7 +1268,7 @@ class _DashboardCardFrame extends StatelessWidget {
                   ),
                 ),
               ),
-              if (action != null) action!,
+              ?action,
             ],
           ),
           const SizedBox(height: 11),

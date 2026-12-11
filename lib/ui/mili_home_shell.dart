@@ -6,7 +6,6 @@ import 'package:material_symbols_icons/symbols.dart';
 
 import '../desktop/command_palette.dart';
 import '../desktop/desktop_frame.dart';
-import '../models/cf_account.dart';
 import '../models/settings.dart';
 import '../platform_support.dart';
 import '../services/chain_proxy.dart';
@@ -24,7 +23,6 @@ import 'cf_accounts_page.dart';
 import 'chain_proxies_page.dart';
 import 'cloudflare_scanner_page.dart';
 import 'dashboard_page.dart';
-import 'dashboard_tools.dart';
 import 'exit_locations_page.dart';
 import 'expressive.dart';
 import 'format.dart';
@@ -196,7 +194,7 @@ class _MiliHomeShellState extends State<MiliHomeShell> {
 
     return ValueListenableBuilder<String>(
       valueListenable: MiliLocale.code,
-      builder: (context, _, __) => CallbackShortcuts(
+      builder: (context, _, _) => CallbackShortcuts(
         bindings: {
           if (isDesktopPlatform) ...{
             const SingleActivator(LogicalKeyboardKey.digit1, control: true): () =>
@@ -1145,97 +1143,6 @@ class _BettboxDashboardTabState extends State<_BettboxDashboardTab> {
           ),
         ),
       ],
-    );
-  }
-}
-
-/// Lets the user hide or restore dashboard cards. The order stays the stable Bento order;
-/// the pencil is always available in the dashboard app bar.
-class _DashboardCardsSheet extends StatelessWidget {
-  const _DashboardCardsSheet();
-
-  static const _items = <(String, String, String, IconData)>[
-    ('connection', 'اتصال و هسته', 'Connection', Symbols.power_settings_new_rounded),
-    ('speed', 'سرعت شبکه', 'Network speed', Symbols.speed_rounded),
-    ('quota', 'سهمیه ورکر', 'Worker quota', Symbols.cloud_done_rounded),
-    ('network', 'شبکه و ترافیک', 'Network & traffic', Symbols.language_rounded),
-    ('quick', 'گزینه‌های سریع', 'Quick options', Symbols.tune_rounded),
-    ('toolbox', 'جعبه‌ابزار', 'Toolbox', Symbols.construction_rounded),
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    return ValueListenableBuilder<String>(
-      valueListenable: MiliLocale.code,
-      builder: (context, _, __) {
-        final state = AppScope.of(context);
-        final visible = state.device.dashboardCards;
-        return SafeArea(
-          child: SingleChildScrollView(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  MiliLocale.t('کارت‌های داشبورد', 'Dashboard cards'),
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  MiliLocale.t(
-                    'کارت‌هایی که نمی‌خواهید را پنهان کنید. هر زمان از همین دکمه مداد برگردانید.',
-                    'Hide cards you do not need. Bring them back any time from this pencil.',
-                  ),
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-                const SizedBox(height: 10),
-                for (final (id, fa, en, icon) in _items)
-                  SwitchListTile(
-                    secondary: Icon(icon),
-                    title: Text(MiliLocale.t(fa, en)),
-                    value: visible.contains(id),
-                    onChanged: (on) {
-                      final next = [...visible];
-                      if (on) {
-                        if (!next.contains(id)) next.add(id);
-                      } else {
-                        next.remove(id);
-                      }
-                      state.write('device.dashboard.cards', next);
-                    },
-                  ),
-                const Divider(height: 20),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () => state.write(
-                          'device.dashboard.cards',
-                          DeviceSettings.defaultDashboardCards,
-                        ),
-                        icon: const Icon(Symbols.restart_alt_rounded, size: 18),
-                        label: Text(MiliLocale.t('بازنشانی', 'Reset')),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: FilledButton(
-                        onPressed: () => Navigator.of(context).pop(),
-                        child: Text(MiliLocale.t('تمام', 'Done')),
-                      ),
-                    ),
-                  ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
     );
   }
 }

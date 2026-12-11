@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mili_vpn/state/app_state.dart';
 import 'package:mili_vpn/models/settings.dart';
+import 'package:mili_vpn/services/vpn_channel.dart';
 
 void main() {
   group('AppState.activeProxyPort', () {

@@ -22,7 +22,7 @@ class CfAccountsPage extends StatelessWidget {
     final state = AppScope.of(context);
     return ValueListenableBuilder<String>(
       valueListenable: MiliLocale.code,
-      builder: (context, _, __) => Scaffold(
+      builder: (context, _, _) => Scaffold(
         appBar: ExpressiveSubpageHeader(
           title: MiliLocale.t('حساب‌های کلادفلر', 'Cloudflare accounts'),
           subtitle: MiliLocale.t(

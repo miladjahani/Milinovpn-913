@@ -13,7 +13,7 @@ class RoutingHubPage extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return ValueListenableBuilder<String>(
       valueListenable: MiliLocale.code,
-      builder: (context, _, __) => Scaffold(
+      builder: (context, _, _) => Scaffold(
         appBar: ExpressiveSubpageHeader(
           title: MiliLocale.t('مسیریابی و قوانین', 'Routing & rules'),
           subtitle: MiliLocale.t(
@@ -272,7 +272,7 @@ class RoutingPage extends StatelessWidget {
     final theme = Theme.of(context);
     return ValueListenableBuilder<String>(
       valueListenable: MiliLocale.code,
-      builder: (context, _, __) => Scaffold(
+      builder: (context, _, _) => Scaffold(
         appBar: ExpressiveSubpageHeader(
           title: title,
           subtitle: MiliLocale.t(

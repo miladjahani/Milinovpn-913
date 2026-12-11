@@ -66,8 +66,10 @@ void main() {
     expect(auto, contains('type: url-test'));
   });
 
-  test('the exit lock takes DIRECT out of the global group', () {
-    expect(_groupBlock(MihomoConfigBuilder.build(_sub), 'MILI'), contains('DIRECT'));
+  test('the global group never falls back to DIRECT', () {
+    final global = _groupBlock(MihomoConfigBuilder.build(_sub), 'MILI');
+    expect(global, contains('use:'));
+    expect(global, isNot(contains('DIRECT')));
     final locked = MihomoConfigBuilder.build(
       _sub,
       routes: MihomoRoutes.defaults.update('global', (g) => g.copyWith(locked: true)),

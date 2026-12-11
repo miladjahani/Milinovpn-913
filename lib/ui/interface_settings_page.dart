@@ -43,7 +43,7 @@ class InterfaceSettingsPage extends StatelessWidget {
     final state = AppScope.of(context);
     return ValueListenableBuilder<String>(
       valueListenable: MiliLocale.code,
-      builder: (context, _, __) => ListenableBuilder(
+      builder: (context, _, _) => ListenableBuilder(
         listenable: Listenable.merge([
           state.themeColor,
           state.themeMode,
@@ -232,7 +232,6 @@ class _PreviewCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
     final color = state.themeColor.value;
     final motion = state.motionEnabled.value;

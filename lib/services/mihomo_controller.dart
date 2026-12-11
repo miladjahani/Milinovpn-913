@@ -157,7 +157,7 @@ class MihomoGroupInfo {
           final last = history.last;
           if (last is Map) delay = (last['delay'] as num?)?.toInt();
         }
-        delays['${entry.key}'] = delay;
+        delays[entry.key] = delay;
       }
       final groups = <MihomoGroupInfo>[];
       for (final entry in source.entries) {
@@ -175,7 +175,7 @@ class MihomoGroupInfo {
         }
         groups.add(
           MihomoGroupInfo(
-            name: '${entry.key}',
+            name: entry.key,
             now: value['now']?.toString(),
             nodes: nodes,
             isSelector: '${value['type'] ?? ''}'.toLowerCase().contains('selector'),

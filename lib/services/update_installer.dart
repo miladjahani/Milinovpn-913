@@ -122,7 +122,7 @@ class UpdateInstaller {
       throw UpdateException('Checksum download failed (HTTP ${response.statusCode}).');
     }
     final line = response.body.split(RegExp(r'\r?\n')).where((row) => row.trim().endsWith(assetName)).firstOrNull;
-    final expected = line == null ? null : line.trim().split(RegExp(r'\s+')).first.toLowerCase();
+    final expected = line?.trim().split(RegExp(r'\s+')).first.toLowerCase();
     if (expected == null || !RegExp(r'^[a-f0-9]{64}$').hasMatch(expected)) {
       await file.delete();
       throw const UpdateException('The release checksum does not contain this APK.');

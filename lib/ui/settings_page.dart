@@ -1,11 +1,11 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 import '../models/settings.dart';
-import '../models/theme_color.dart';
 import '../services/scanner_channel.dart';
 import '../services/vpn_channel.dart';
 import '../services/xray_config.dart';
@@ -18,7 +18,6 @@ import 'mili_i18n.dart';
 import 'fragments_page.dart';
 import 'noises_page.dart';
 import 'prefs.dart';
-import 'routing_page.dart';
 import 'update_sheet.dart';
 
 class SettingsPage extends StatefulWidget {
@@ -40,20 +39,6 @@ class _SettingsPageState extends State<SettingsPage> {
     super.dispose();
   }
 
-  void _jumpTo(GlobalKey key) {
-    final target = key.currentContext;
-    if (target == null) return;
-    final reduceMotion = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
-    Scrollable.ensureVisible(
-      target,
-      duration: reduceMotion
-          ? Duration.zero
-          : const Duration(milliseconds: 320),
-      curve: Curves.easeOutCubic,
-      alignment: 0.04,
-    );
-  }
-
   static const fingerprints = {
     'chrome': 'Chrome',
     'firefox': 'Firefox',
@@ -68,8 +53,6 @@ class _SettingsPageState extends State<SettingsPage> {
     'unsafe': 'Unsafe',
   };
 
-  static const routingStrategy = {'AsIs': 'Speed', 'IPIfNonMatch': 'Accuracy'};
-
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
@@ -78,7 +61,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
     return ValueListenableBuilder<String>(
       valueListenable: MiliLocale.code,
-      builder: (context, _, __) => Scaffold(
+      builder: (context, _, _) => Scaffold(
       backgroundColor: widget.embedded ? Colors.transparent : null,
       appBar: widget.embedded
           ? null
@@ -124,7 +107,7 @@ class _SettingsPageState extends State<SettingsPage> {
         controller: _scroll,
         // Keep the worker/network jump targets mounted just below the fold without
         // eagerly building the whole, very long settings page.
-        cacheExtent: 1400,
+        scrollCacheExtent: const ScrollCacheExtent.pixels(1400),
         padding: const EdgeInsets.only(bottom: 104, top: 6),
         children: [
           SectionHeader(
@@ -728,238 +711,6 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 }
 
-/// The prominent entry point for the full appearance, motion and transition studio.
-class _InterfaceEntryCard extends StatelessWidget {
-  final VoidCallback onTap;
-  const _InterfaceEntryCard({required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final radius = BorderRadius.circular(24);
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: radius,
-          onTap: onTap,
-          child: Ink(
-            padding: const EdgeInsets.fromLTRB(16, 16, 13, 16),
-            decoration: BoxDecoration(
-              borderRadius: radius,
-              gradient: LinearGradient(
-                begin: AlignmentDirectional.topStart,
-                end: AlignmentDirectional.bottomEnd,
-                colors: [
-                  scheme.primary.withValues(alpha: 0.20),
-                  scheme.tertiary.withValues(alpha: 0.08),
-                ],
-              ),
-              border: Border.all(
-                color: scheme.primary.withValues(alpha: 0.38),
-              ),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 46,
-                  height: 46,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(15),
-                    color: scheme.primary.withValues(alpha: 0.18),
-                    border: Border.all(
-                      color: scheme.primary.withValues(alpha: 0.38),
-                    ),
-                  ),
-                  child: Icon(
-                    Symbols.palette_rounded,
-                    color: scheme.primary,
-                    size: 25,
-                  ),
-                ),
-                const SizedBox(width: 13),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Flexible(
-                            child: Text(
-                              MiliLocale.t(
-                                'ظاهر، تم و حرکت',
-                                'Appearance, theme & motion',
-                              ),
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w800,
-                                fontSize: 15.5,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 7),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: scheme.primary.withValues(alpha: 0.16),
-                              borderRadius: BorderRadius.circular(7),
-                            ),
-                            child: Text(
-                              MiliLocale.t('کامل', 'NEW'),
-                              style: TextStyle(
-                                color: scheme.primary,
-                                fontSize: 9,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        MiliLocale.t(
-                          'پیش‌نمایش زنده · رنگ‌ها · فونت · انیمیشن · ترنزیشن صفحات',
-                          'Live preview · colors · font · motion · page transitions',
-                        ),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: scheme.onSurfaceVariant,
-                          fontSize: 11.5,
-                          height: 1.35,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Icon(
-                  Symbols.chevron_right_rounded,
-                  color: scheme.onSurfaceVariant,
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Light / dark / follow the OS.
-class _ThemeModeTile extends StatelessWidget {
-  const _ThemeModeTile();
-
-  @override
-  Widget build(BuildContext context) {
-    final state = AppScope.of(context);
-    return ValueListenableBuilder(
-      valueListenable: state.themeMode,
-      builder: (context, mode, _) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ListTile(
-            leading: const Icon(Symbols.contrast_rounded),
-            title: Text(MiliLocale.t('حالت نمایش', 'Theme mode')),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(bottom: 16),
-            child: Center(
-              child: SegmentedButton<ThemeMode>(
-                showSelectedIcon: false,
-                segments: [
-                  ButtonSegment(
-                    value: ThemeMode.system,
-                    label: Text(MiliLocale.t('سیستم', 'System')),
-                  ),
-                  ButtonSegment(
-                    value: ThemeMode.light,
-                    label: Text(MiliLocale.t('روشن', 'Light')),
-                  ),
-                  ButtonSegment(
-                    value: ThemeMode.dark,
-                    label: Text(MiliLocale.t('تیره', 'Dark')),
-                  ),
-                ],
-                selected: {mode},
-                onSelectionChanged: (v) => state.setThemeMode(v.first),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Theme colour picker: a row of colour circles, the selected one checked.
-class _ThemeColorTile extends StatelessWidget {
-  const _ThemeColorTile();
-
-  @override
-  Widget build(BuildContext context) {
-    final state = AppScope.of(context);
-    final scheme = Theme.of(context).colorScheme;
-    return ValueListenableBuilder(
-      valueListenable: state.themeColor,
-      builder: (context, selected, _) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ListTile(
-            leading: const Icon(Symbols.palette_rounded),
-            title: Text(MiliLocale.t('رنگ تم', 'Theme color')),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(bottom: 16),
-            child: Center(
-              child: Wrap(
-                spacing: 10,
-                runSpacing: 10,
-                children: [
-                  for (final c in ThemeColor.values)
-                    Tooltip(
-                      message: c.label,
-                      child: InkWell(
-                        customBorder: const CircleBorder(),
-                        onTap: () => state.setThemeColor(c),
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 200),
-                          width: 34,
-                          height: 34,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: c.seed,
-                            // Ring around the selected colour.
-                            border: Border.all(
-                              color: c == selected
-                                  ? scheme.onSurface
-                                  : Colors.transparent,
-                              width: 2.5,
-                            ),
-                          ),
-                          child: c == selected
-                              ? const Icon(
-                                  Symbols.check_rounded,
-                                  color: Colors.white,
-                                  size: 20,
-                                )
-                              : null,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 /// A ready-made Cloudflare Worker placement picker. Placement hints use
 /// `provider:region`; users should not have to know the format by heart.
 class _PlacementRegionTile extends StatelessWidget {
@@ -1129,171 +880,6 @@ class _PlacementHeader extends StatelessWidget {
       ),
     ),
   );
-}
-
-/// App font picker. The selected family is persisted in device.theme.font and applied by
-/// buildTheme, so settings, sheets, and pushed routes all use the same typeface.
-class _FontTile extends StatelessWidget {
-  const _FontTile();
-
-  static const _fonts = {
-    'OpenSans': 'Open Sans',
-    'JetBrainsMono': 'JetBrains Mono',
-    'system': 'System',
-  };
-
-  @override
-  Widget build(BuildContext context) {
-    final state = AppScope.of(context);
-    return ValueListenableBuilder<String>(
-      valueListenable: state.fontFamily,
-      builder: (context, selected, _) => ListTile(
-        leading: const Icon(Symbols.text_fields_rounded),
-        title: Text(MiliLocale.t('فونت برنامه', 'App font')),
-        subtitle: Text(
-          _fonts[selected] ?? _fonts['OpenSans']!,
-          style: TextStyle(
-            fontFamily: selected == 'system' ? null : selected,
-          ),
-        ),
-        trailing: const Icon(Symbols.chevron_right_rounded),
-        onTap: () async {
-          final picked = await showDialog<String>(
-            context: context,
-            builder: (context) => AlertDialog(
-              title: Text(MiliLocale.t('فونت برنامه', 'App font')),
-              contentPadding: const EdgeInsets.symmetric(vertical: 12),
-              content: RadioGroup<String>(
-                groupValue: selected,
-                onChanged: (value) => Navigator.of(context).pop(value),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (final entry in _fonts.entries)
-                      RadioListTile<String>(
-                        value: entry.key,
-                        title: Text(
-                          entry.value,
-                          style: TextStyle(
-                            fontFamily: entry.key == 'system'
-                                ? null
-                                : entry.key,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          );
-          if (picked != null) state.setFontFamily(picked);
-        },
-      ),
-    );
-  }
-}
-
-class _FontScaleTile extends StatelessWidget {
-  const _FontScaleTile();
-
-  static const _scales = [0.9, 1.0, 1.1, 1.25, 1.3];
-
-  @override
-  Widget build(BuildContext context) {
-    final state = AppScope.of(context);
-    return ValueListenableBuilder<double>(
-      valueListenable: state.fontScale,
-      builder: (context, selected, _) => ListTile(
-        leading: const Icon(Symbols.format_size_rounded),
-        title: Text(MiliLocale.t('اندازه متن', 'Text size')),
-        subtitle: Text('${(selected * 100).round()}%'),
-        trailing: const Icon(Symbols.chevron_right_rounded),
-        onTap: () async {
-          final picked = await showDialog<double>(
-            context: context,
-            builder: (context) => AlertDialog(
-              title: Text(MiliLocale.t('اندازه متن', 'Text size')),
-              contentPadding: const EdgeInsets.symmetric(vertical: 12),
-              content: RadioGroup<double>(
-                groupValue: selected,
-                onChanged: (value) => Navigator.of(context).pop(value),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (final scale in _scales)
-                      RadioListTile<double>(
-                        value: scale,
-                        title: Text('${(scale * 100).round()}%'),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          );
-          if (picked != null) state.setFontScale(picked);
-        },
-      ),
-    );
-  }
-}
-
-/// A routing group: the presets on and how many custom entries; opens its page.
-class _RulesTile extends StatelessWidget {
-  final String title;
-  final IconData icon;
-  final String group;
-  final Map<String, String> labels;
-  final String domainHint;
-
-  /// Null for a group without custom IPs.
-  final String? ipHint;
-  final String? help;
-  const _RulesTile({
-    required this.title,
-    required this.icon,
-    required this.group,
-    required this.labels,
-    required this.domainHint,
-    this.ipHint,
-    this.help,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final state = AppScope.of(context);
-    final enabled = [
-      for (final e in labels.entries)
-        if (state.readBool('routing.$group.presets.${e.key}')) e.value,
-    ];
-    final custom =
-        state.readList('routing.$group.domains').length +
-        (ipHint == null ? 0 : state.readList('routing.$group.ips').length);
-    return ListTile(
-      leading: Icon(icon),
-      title: Text(title),
-      subtitle: Text(
-        [
-          enabled.isEmpty ? 'No presets' : enabled.join(', '),
-          if (custom > 0) '$custom custom',
-        ].join(' · '),
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-      ),
-      trailing: const Icon(Symbols.chevron_right_rounded),
-      onTap: () => Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (_) => RoutingPage(
-            title: title,
-            group: group,
-            labels: labels,
-            domainHint: domainHint,
-            ipHint: ipHint,
-            help: help,
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 /// Custom domain row: tap to attach a domain while none is set; the trash icon detaches it.
@@ -1789,94 +1375,6 @@ class _CloudflareAccountsTile extends StatelessWidget {
 
 const sourceCodeUrl = 'https://github.com/miladjahani/Milinovpn';
 
-/// The installed app's version (pubspec.yaml's); opens the cores' versions.
-class _VersionTile extends StatelessWidget {
-  const _VersionTile();
-
-  @override
-  Widget build(BuildContext context) {
-    return FutureBuilder<String>(
-      future: VpnChannel.appInfo().then((i) => i.version).catchError((_) => ''),
-      builder: (context, snapshot) => ListTile(
-        leading: const Icon(Symbols.info_rounded),
-        title: Text(MiliLocale.t('نسخه', 'Version')),
-        subtitle: Text(snapshot.data ?? '…'),
-        trailing: const Icon(Symbols.chevron_right_rounded),
-        onTap: () =>
-            Navigator.of(context)
-                .push(MaterialPageRoute(builder: (_) => const _VersionsPage())),
-      ),
-    );
-  }
-}
-
-/// The cores' versions: Xray, Psiphon and Tor.
-class _VersionsPage extends StatelessWidget {
-  const _VersionsPage();
-
-  /// The core's module version as its short commit, as Psiphon's own builds record it: Psiphon
-  /// no longer tags releases, so it's a pseudo-version (v1.0.11-0.20261005170209-c4a09096ab40 →
-  /// Commit c4a0909).
-  static String _psiphon(String s) {
-    final commit = RegExp(r'-([0-9a-f]{7})[0-9a-f]{5}$')
-        .firstMatch(s)
-        ?.group(1);
-    return commit != null
-        ? MiliLocale.t('کامیت $commit', 'Commit $commit')
-        : s.replaceFirst(RegExp('^v'), '');
-  }
-
-  /// "Tor version 0.4.8.17." → 0.4.8.17.
-  static String _tor(String s) =>
-      RegExp(r'Tor version (\S+?)\.?(\s|$)').firstMatch(s)?.group(1) ??
-      s.split('\n').first;
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text(MiliLocale.t('نسخه‌ها', 'Versions'))),
-      body: FutureBuilder(
-        future: VpnChannel.versions(),
-        builder: (context, snapshot) {
-          final v = snapshot.data;
-          String shown(String Function(String) format, String? raw) =>
-              switch (raw) {
-                null => snapshot.hasError
-                    ? MiliLocale.t('نامشخص', 'Unknown')
-                    : '…',
-                '' => MiliLocale.t('نامشخص', 'Unknown'),
-                final r => format(r),
-              };
-          return ListView(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            children: [
-              SettingsCard(
-                children: [
-                  ListTile(
-                    leading: const Icon(Symbols.widgets_rounded),
-                    title: const Text('Xray core · Mod'),
-                    subtitle: Text(shown((s) => s, v?.xray)),
-                  ),
-                  ListTile(
-                    leading: const Icon(Symbols.widgets_rounded),
-                    title: const Text('Psiphon tunnel core · Mod'),
-                    subtitle: Text(shown(_psiphon, v?.psiphon)),
-                  ),
-                  ListTile(
-                    leading: const Icon(Symbols.widgets_rounded),
-                    title: const Text('Tor Expert Bundle'),
-                    subtitle: Text(shown(_tor, v?.tor)),
-                  ),
-                ],
-              ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-}
-
 /// Checks GitHub for a newer release on request; the APK is downloaded in the browser.
 class _UpdateTile extends StatefulWidget {
   const _UpdateTile();
@@ -2131,35 +1629,4 @@ class _ImportSettingsTile extends StatelessWidget {
     subtitle: Text(MiliLocale.t('بارگذاری تنظیمات از فایل', 'Load settings from a file')),
     onTap: () => _import(context),
   );
-}
-
-
-/// Bilingual Persian (RTL) / English (LTR) selector tile.
-class _LanguageTile extends StatelessWidget {
-  const _LanguageTile();
-
-  @override
-  Widget build(BuildContext context) {
-    return ValueListenableBuilder<String>(
-      valueListenable: MiliLocale.code,
-      builder: (context, lang, _) => ListTile(
-        leading: const Icon(Symbols.translate_rounded),
-        title: Text(MiliLocale.t('زبان برنامه', 'App Language')),
-        subtitle: Text(lang == 'fa' ? 'فارسی (راست‌به‌چپ)' : 'English (LTR)'),
-        trailing: SegmentedButton<String>(
-          showSelectedIcon: false,
-          style: const ButtonStyle(
-            visualDensity: VisualDensity.compact,
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          ),
-          segments: const [
-            ButtonSegment(value: 'fa', label: Text('فارسی')),
-            ButtonSegment(value: 'en', label: Text('EN')),
-          ],
-          selected: {lang},
-          onSelectionChanged: (s) => MiliLocale.setLang(s.first),
-        ),
-      ),
-    );
-  }
 }

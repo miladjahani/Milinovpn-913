@@ -133,7 +133,9 @@ class MihomoSecurityAudit {
     // loopback, multicast, unspecified, IPv4-mapped and documentation ranges.
     if ((bytes[0] & 0xE0) != 0x20) return false;
     if (bytes[0] == 0x20 && bytes[1] == 0x01 &&
-        bytes[2] == 0x0D && bytes[3] == 0xB8) return false; // 2001:db8::/32
+        bytes[2] == 0x0D && bytes[3] == 0xB8) {
+      return false; // 2001:db8::/32
+    }
     return true;
   }
 }
