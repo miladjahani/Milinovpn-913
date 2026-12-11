@@ -125,7 +125,7 @@ class DesktopNet {
     if (counters == null) {
       return (up: 0, down: 0, totalUp: _sessionUp, totalDown: _sessionDown);
     }
-    if (_base == null) _base = counters;
+    _base ??= counters;
     final base = _base!;
     var down = 0;
     var up = 0;

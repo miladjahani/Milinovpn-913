@@ -52,7 +52,7 @@ test('desktop external controller is protected by its session secret', () {
     controllerSecret: 'random-session-secret',
   );
   expect(yaml, contains('external-controller: 127.0.0.1:9090'));
-  expect(yaml, contains('secret: random-session-secret'));
+  expect(yaml, contains('secret: "random-session-secret"'));
 });
 
 test('global selector never defaults to DIRECT ahead of subscription nodes', () {
@@ -73,9 +73,6 @@ test('global selector never defaults to DIRECT ahead of subscription nodes', () 
   expect(globalGroup, contains('    use:'));
   expect(globalGroup, isNot(contains('DIRECT')));
 });
-
-}
-
 
 test('subscription URL validation accepts signed HTTP URLs and rejects unsafe schemes', () {
   expect(
@@ -138,3 +135,4 @@ test('Mihomo route readiness never treats policy adapters as usable exits', () {
   expect(MihomoController.isUsableExitName('PASS'), isFalse);
   expect(MihomoController.isUsableExitName('Frankfurt-01'), isTrue);
 });
+}

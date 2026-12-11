@@ -1,4 +1,4 @@
-import '../models/mihomo_profile.dart';
+import 'mihomo_controller.dart';
 
 /// Bounded recovery policy for a Mihomo selector. It deliberately avoids
 /// policy adapters and the currently selected exit, and never loops forever.

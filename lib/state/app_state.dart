@@ -1656,7 +1656,7 @@ class AppState extends ChangeNotifier {
       var lastNotified = -1.0;
       final file = await UpdateInstaller(client).download(
         update,
-        onProgress: (fraction, _, __) {
+        onProgress: (fraction, _, _) {
           updateProgress = fraction;
           if (fraction - lastNotified >= 0.01 || fraction >= 1) {
             lastNotified = fraction;

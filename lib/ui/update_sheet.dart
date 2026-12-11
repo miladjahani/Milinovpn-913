@@ -150,7 +150,7 @@ class UpdateSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     return ValueListenableBuilder<String>(
       valueListenable: MiliLocale.code,
-      builder: (context, _, __) {
+      builder: (context, _, _) {
         final state = AppScope.of(context);
         final scheme = Theme.of(context).colorScheme;
         final downloading = state.downloadingUpdate;

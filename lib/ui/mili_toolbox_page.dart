@@ -145,7 +145,6 @@ class _SpeedTestToolState extends State<_SpeedTestTool> {
   int _downloadedBytes = 0;
   double _upMbps = 0;
   int _uploadedBytes = 0;
-  String _stage = '';
   String? _error;
   final List<double> _samples = List<double>.filled(16, 0, growable: true);
   int _rev = 0;
@@ -165,7 +164,7 @@ class _SpeedTestToolState extends State<_SpeedTestTool> {
     });
     final client = _clientForState(context);
     final runner = SpeedTestRunner(
-      onProgress: (report, stage) {
+      onProgress: (report, _) {
         if (!mounted) return;
         setState(() {
           if (report.pingMs != null) _latencyMs = report.pingMs;
@@ -179,7 +178,6 @@ class _SpeedTestToolState extends State<_SpeedTestTool> {
             _upMbps = report.upMbps;
             _uploadedBytes = report.bytesUp;
           }
-          _stage = stage;
           _rev++;
         });
       },
@@ -233,7 +231,7 @@ class _SpeedTestToolState extends State<_SpeedTestTool> {
                   if (_latencyMs != null)
                     BettboxChip(
                       icon: Symbols.timer_rounded,
-                      label: '${_latencyMs} ms',
+                      label: '$_latencyMs ms',
                       active: true,
                     ),
                 ],

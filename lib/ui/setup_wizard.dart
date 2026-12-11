@@ -103,7 +103,7 @@ class _SetupWizardState extends State<SetupWizard> {
                 if (_step != _Step.done) ...[
                   ValueListenableBuilder<String>(
                     valueListenable: MiliLocale.code,
-                    builder: (context, _, __) => Row(
+                    builder: (context, _, _) => Row(
                       children: [
                         const MiliShieldLogo(size: 46),
                         const SizedBox(width: 12),

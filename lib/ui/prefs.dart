@@ -9,7 +9,6 @@ import '../state/app_state.dart';
 import 'chip_menu.dart';
 import 'expressive.dart';
 import 'mili_i18n.dart';
-import 'theme.dart';
 
 typedef Validator = String? Function(String value);
 typedef ListValidator = String? Function(List<String> values);
