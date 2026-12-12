@@ -75,7 +75,7 @@ already has.
 
 ## Building & Releasing APKs (GitHub Actions)
 
-Every release APK must be signed with the **same** keystore. Android only installs an update when the package name and signing certificate match; otherwise it asks the user to uninstall the installed app first. The release workflow restores one persistent keystore from repository secrets and **fails** when any of them is missing — it never falls back to a debug key in CI.
+Every release APK must be signed with the **same** keystore. Android only installs an update when the package name and signing certificate match; otherwise it asks the user to uninstall the installed app first. The release workflow restores one persistent keystore from repository secrets. When any of the four secrets is missing the run still publishes, but signs the APKs with the **debug key** and writes that fact into `SIGNING_CERT.txt` and the workflow log. A debug-signed build cannot update an app installed from a release signed with the persistent key: that user must uninstall once.
 
 ### Required repository secrets
 

@@ -2,10 +2,10 @@
 # when a matching release/vX.Y.Z branch is pushed, or when triggered manually from the
 # GitHub Actions tab.
 #
-# Required for consistent updates without reinstalling:
-# Add KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, and KEY_PASSWORD
-# under GitHub Settings → Secrets and variables → Actions. The job fails if any is missing,
-# so a release can never silently use a different (debug) signing key.
+# Signing: add KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, and KEY_PASSWORD under
+# GitHub Settings → Secrets and variables → Actions so updates keep the same Android
+# signature. When any of them is missing the run still publishes, but signs the APKs with
+# the debug key and says so in dist/SIGNING_CERT.txt and in the workflow log.
 name: Release
 
 on:
@@ -191,40 +191,45 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          if [ -z "${KEYSTORE_BASE64:-}" ] || [ -z "${KEYSTORE_PASSWORD:-}" ] || [ -z "${KEY_ALIAS:-}" ] || [ -z "${KEY_PASSWORD:-}" ]; then
-            echo "::error::Release signing secrets are missing. Add KEYSTORE_BASE64 (a PKCS12 keystore), KEYSTORE_PASSWORD, KEY_ALIAS and KEY_PASSWORD under Settings → Secrets and variables → Actions. Signing each release with a different key makes Android refuse the update."
-            exit 1
-          fi
-          mkdir -p android/keystore
+          mkdir -p android/keystore dist
           cleanup() {
             rm -f android/key.properties android/keystore/release.p12
           }
           trap cleanup EXIT
 
-          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > android/keystore/release.p12
-          keytool -list -keystore android/keystore/release.p12 \
-            -storetype PKCS12 -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
+          # With the four signing secrets the APKs get the permanent release key. Without them
+          # the run continues with the debug key, on purpose, so a build is still published;
+          # SIGNING_CERT.txt and the release notes then name that debug key.
+          if [ -n "${KEYSTORE_BASE64:-}" ] && [ -n "${KEYSTORE_PASSWORD:-}" ] && [ -n "${KEY_ALIAS:-}" ] && [ -n "${KEY_PASSWORD:-}" ]; then
+            printf '%s' "$KEYSTORE_BASE64" | base64 --decode > android/keystore/release.p12
+            keytool -list -keystore android/keystore/release.p12 \
+              -storetype PKCS12 -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
 
-          {
-            printf 'storeFile=../keystore/release.p12\n'
-            printf 'storeType=PKCS12\n'
-            printf 'storePassword=%s\n' "$KEYSTORE_PASSWORD"
-            printf 'keyAlias=%s\n' "$KEY_ALIAS"
-            printf 'keyPassword=%s\n' "$KEY_PASSWORD"
-          } > android/key.properties
+            {
+              printf 'storeFile=../keystore/release.p12\n'
+              printf 'storeType=PKCS12\n'
+              printf 'storePassword=%s\n' "$KEYSTORE_PASSWORD"
+              printf 'keyAlias=%s\n' "$KEY_ALIAS"
+              printf 'keyPassword=%s\n' "$KEY_PASSWORD"
+            } > android/key.properties
 
-          mkdir -p dist
-          # Publish the signing certificate fingerprint next to the APKs. Every release must
-          # show the same SHA-256; compare it before publishing to be sure the update will
-          # install over the previous version without uninstalling it.
-          cert_sha256=$(keytool -list -v -keystore android/keystore/release.p12 \
-            -storetype PKCS12 -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" \
-            | sed -n 's/^[[:space:]]*SHA256: //p' | head -n 1)
-          if [ -z "$cert_sha256" ]; then
-            echo "::error::Could not read the release certificate fingerprint from the keystore."
-            exit 1
+            # Publish the signing certificate fingerprint next to the APKs. Every release must
+            # show the same SHA-256; compare it before publishing to be sure the update will
+            # install over the previous version without uninstalling it.
+            cert_sha256=$(keytool -list -v -keystore android/keystore/release.p12 \
+              -storetype PKCS12 -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" \
+              | sed -n 's/^[[:space:]]*SHA256: //p' | head -n 1)
+            if [ -z "$cert_sha256" ]; then
+              echo "::error::Could not read the release certificate fingerprint from the keystore."
+              exit 1
+            fi
+            printf 'SHA-256: %s\n' "$cert_sha256" > dist/SIGNING_CERT.txt
+            echo "::notice::Signed with the release keystore: $cert_sha256"
+          else
+            echo "::warning title=debug signing::Release signing secrets are missing, so this build is signed with the debug key. Add KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS and KEY_PASSWORD under Settings → Secrets and variables → Actions to sign with the permanent release key. An app installed from a differently signed release must be uninstalled once before this APK installs."
+            printf 'DEBUG KEY: these APKs are signed with the debug key, not the release key.\nAdd the four signing secrets to sign with the permanent release key.\nAn app installed from a differently signed release needs one uninstall first.\n' > dist/SIGNING_CERT.txt
+            export ORG_GRADLE_PROJECT_allowDebugReleaseSigning=true
           fi
-          printf 'SHA-256: %s\n' "$cert_sha256" > dist/SIGNING_CERT.txt
 
           flutter build apk --release --split-per-abi --no-pub
           for abi in arm64-v8a armeabi-v7a x86_64; do
@@ -243,6 +248,17 @@ jobs:
             exit 1
           fi
           cp "$apk" "dist/miliconfig-$VERSION-universal.apk"
+
+          # An unsigned APK is not a release: Android refuses to install it. Verify the
+          # signature here instead of discovering it on a phone.
+          apksigner=$(find "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}" -type f -name apksigner 2>/dev/null | sort | tail -n 1)
+          if [ -z "$apksigner" ]; then
+            echo "::error::apksigner was not found in the Android SDK"
+            exit 1
+          fi
+          "$apksigner" verify --print-certs "dist/miliconfig-$VERSION-universal.apk" > /tmp/apksigner.txt
+          head -n 3 /tmp/apksigner.txt
+          echo "::notice::APK signature verified"
 
       - name: Generate APK SHA-256 checksums
         run: sha256sum dist/miliconfig-*.apk > dist/SHA256SUMS
