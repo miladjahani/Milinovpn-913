@@ -90,6 +90,8 @@ Set them under **Settings → Secrets and variables → Actions**. Keep the `.p1
 
 ### First-time setup (new app only)
 
+`bash scripts/make_signing_keystore.sh` does the two steps below: it creates `release.p12`, writes `release.p12.b64`, and prints the four secret values to paste into GitHub. The manual commands are:
+
 ```bash
 keytool -genkeypair -v -keystore release.p12 -storetype PKCS12 \
   -alias miliconfig -keyalg RSA -keysize 4096 -validity 10000
