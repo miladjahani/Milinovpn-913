@@ -16,6 +16,7 @@ import 'mili_i18n.dart';
 import 'mili_logo.dart';
 
 const _signUpUrl = 'https://dash.cloudflare.com/sign-up';
+const _loginUrl = 'https://dash.cloudflare.com/login';
 
 /// A checked API token: the token, its user's email and the accounts it can access.
 typedef CheckedToken = ({String token, String email, List<CfAccount> accounts});
@@ -639,6 +640,21 @@ class _AccountStep extends StatelessWidget {
             ],
           ),
         ),
+        const SizedBox(height: 12),
+        // A direct way in, for users who have an account but are not logged in yet.
+        OutlinedButton.icon(
+          onPressed: () => _openUrl(context, _loginUrl),
+          icon: const Icon(Symbols.login_rounded, size: 18),
+          label: Text(MiliLocale.t('باز کردن صفحهٔ ورود کلادفلر', 'Open the Cloudflare login page')),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          MiliLocale.t(
+            'اگر صفحهٔ ورود باز نشد یا وارد نشد، اینترنت یا فیلترشکن را عوض کنید و دوباره تلاش کنید.',
+            "If the login page doesn't open or the login fails, switch your network or VPN and try again.",
+          ),
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
       ],
     );
   }
@@ -659,7 +675,6 @@ class _TokenStep extends StatefulWidget {
 
 class _TokenStepState extends State<_TokenStep> {
   final _token = TextEditingController();
-  bool _obscure = true;
   bool _busy = false;
   String? _error;
 
@@ -707,15 +722,66 @@ class _TokenStepState extends State<_TokenStep> {
           onPressed: _busy ? null : widget.onBack,
           child: Text(MiliLocale.t('بازگشت', 'Back')),
         ),
-        const Spacer(),
-        FilledButton(
-          onPressed: _busy ? null : _next,
-          child: _busy
-              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-              : Text(MiliLocale.t('ادامه', 'Next')),
+        const SizedBox(width: 12),
+        Expanded(
+          child: FilledButton(
+            onPressed: _busy ? null : _next,
+            child: _busy
+                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                : Text(MiliLocale.t('ادامه', 'Next')),
+          ),
         ),
       ],
       children: [
+        // The field comes first: the token is the only thing this step needs, so the user must
+        // not scroll past the instructions to find it.
+        TextField(
+          controller: _token,
+          enabled: !_busy,
+          autocorrect: false,
+          enableSuggestions: false,
+          minLines: 1,
+          maxLines: 3,
+          style: const TextStyle(fontFamily: 'JetBrainsMono', fontSize: 13),
+          decoration: InputDecoration(
+            labelText: MiliLocale.t('توکن API کلادفلر', 'Cloudflare API token'),
+            hintText: MiliLocale.t('توکن را اینجا جای‌گذاری کنید', 'Paste your token here'),
+            errorText: _error,
+            errorMaxLines: 4,
+            helperText: MiliLocale.t(
+              'فقط روی همین دستگاه ذخیره می‌شود.',
+              'Stored only on this device.',
+            ),
+            helperMaxLines: 2,
+            suffixIcon: IconButton(
+              tooltip: MiliLocale.t('جای‌گذاری از کلیپ‌بورد', 'Paste from clipboard'),
+              onPressed: _busy ? null : _paste,
+              icon: const Icon(Symbols.content_paste_rounded),
+            ),
+          ),
+          onSubmitted: (_) => _next(),
+        ),
+        const SizedBox(height: 12),
+        FilledButton.tonalIcon(
+          onPressed: () => openTokenPage(context),
+          icon: const Icon(Symbols.open_in_new_rounded, size: 18),
+          label: Text(MiliLocale.t('ساخت توکن', 'Create token')),
+        ),
+        const SizedBox(height: 6),
+        TextButton.icon(
+          onPressed: () => _openUrl(context, _loginUrl),
+          icon: const Icon(Symbols.login_rounded, size: 18),
+          label: Text(MiliLocale.t('ورود به کلادفلر', 'Log in to Cloudflare')),
+        ),
+        const SizedBox(height: 14),
+        Text(
+          MiliLocale.t('چطور توکن بسازم؟', 'How to make the token'),
+          style: TextStyle(
+            fontWeight: FontWeight.w800,
+            color: Theme.of(context).colorScheme.onSurface,
+          ),
+        ),
+        const SizedBox(height: 10),
         _Instruction(
           1,
           TextSpan(
@@ -769,47 +835,6 @@ class _TokenStepState extends State<_TokenStep> {
               'Come back and paste it here.',
             ),
           ),
-        ),
-        const SizedBox(height: 4),
-        FilledButton.tonalIcon(
-          onPressed: () => openTokenPage(context),
-          icon: const Icon(Symbols.open_in_new_rounded, size: 18),
-          label: Text(MiliLocale.t('ساخت توکن', 'Create token')),
-        ),
-        const SizedBox(height: 20),
-        TextField(
-          controller: _token,
-          enabled: !_busy,
-          obscureText: _obscure,
-          autocorrect: false,
-          enableSuggestions: false,
-          decoration: InputDecoration(
-            labelText: MiliLocale.t('توکن API کلادفلر', 'Cloudflare API token'),
-            errorText: _error,
-            errorMaxLines: 4,
-            helperText: MiliLocale.t(
-              'فقط روی همین دستگاه ذخیره می‌شود.',
-              'Stored only on this device.',
-            ),
-            suffixIcon: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                IconButton(
-                  tooltip: MiliLocale.t('جای‌گذاری', 'Paste'),
-                  onPressed: _busy ? null : _paste,
-                  icon: const Icon(Symbols.content_paste_rounded),
-                ),
-                IconButton(
-                  tooltip: _obscure
-                      ? MiliLocale.t('نمایش', 'Show')
-                      : MiliLocale.t('پنهان', 'Hide'),
-                  onPressed: () => setState(() => _obscure = !_obscure),
-                  icon: Icon(_obscure ? Symbols.visibility_rounded : Symbols.visibility_off_rounded),
-                ),
-              ],
-            ),
-          ),
-          onSubmitted: (_) => _next(),
         ),
       ],
     );
